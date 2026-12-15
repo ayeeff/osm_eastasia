@@ -564,8 +564,17 @@ async function processCity(s3, slug) {
       const urbanEdges = computeSobelEdges(cleanUrbanRgb, w, ht);
       const rClose = w >= 512 ? 2 : 1;
       const rFeather = w >= 512 ? 3 : 1;
+      const rForestClose = w >= 512 ? 6 : 3;
       const rForestFeather = w >= 512 ? 5 : 2;
       const rSeawall = Math.max(2, Math.round((w * 3) / 512));
+      if (forestPx > 0) {
+        // Morphologically close small dark shadow holes inside forest_mask so they never read as ponds
+        const fClosed = morph1D(morph1D(forestBin, w, ht, rForestClose, true), w, ht, rForestClose, false);
+        for (let i = 0; i < n; i++) {
+          const isBuiltOrRoad = (buildingRaw && buildingRaw[i] >= 128) || roadBin[i] === 1;
+          if (fClosed[i] && !waterBin[i] && !isBuiltOrRoad) forestBin[i] = 1;
+        }
+      }
       const wAlpha = waterPx > 0 ? boxBlurAlpha(morph1D(morph1D(morph1D(waterBin, w, ht, rClose, true), w, ht, rClose, false), w, ht, rClose, false), w, ht, rFeather) : null;
       const shoreAlpha = waterPx > 0 ? boxBlurAlpha(waterBin, w, ht, Math.max(3, Math.round(w / 42))) : null;
       const fAlpha = forestPx > 0 ? boxBlurAlpha(forestBin, w, ht, rForestFeather) : null;
@@ -609,12 +618,24 @@ async function processCity(s3, slug) {
           out[p + 1] = clampByte(cleanUrbanRgb[p + 1] * (1 - k) + forestTex[p + 1] * sc * k);
           out[p + 2] = clampByte(cleanUrbanRgb[p + 2] * (1 - k) + forestTex[p + 2] * sc * k);
         } else {
-          // Boost light-grey road/roof luminance (L > 110) so highways & urban blocks pop
+          // Lift dark urban/ravine shadows & shift warm so Flux never mistakes dark pockets for ponds
+          const maxC = Math.max(out[p], out[p + 1], out[p + 2]);
           const lum = 0.299 * out[p] + 0.587 * out[p + 1] + 0.114 * out[p + 2];
-          if (lum > 110) {
+          if (!isRoad && maxC < 90) {
+            // Shift dark non-road shadow pockets toward warm earthy olive-brown (#555F41)
+            const dk = 0.42;
+            out[p] = clampByte(out[p] * (1 - dk) + 85 * dk);
+            out[p + 1] = clampByte(out[p + 1] * (1 - dk) + 95 * dk);
+            out[p + 2] = clampByte(out[p + 2] * (1 - dk) + 65 * dk);
+          } else if (lum > 110) {
             out[p] = clampByte(out[p] * 1.08);
             out[p + 1] = clampByte(out[p + 1] * 1.08);
             out[p + 2] = clampByte(out[p + 2] * 1.08);
+          }
+          // Subtle warm tint on urban blocks (+8 R, -5 B) to suppress blue-pool confusion
+          if (!isRoad && !seawallHalo[i]) {
+            out[p] = clampByte(out[p] + 8);
+            out[p + 2] = clampByte(out[p + 2] - 5);
           }
           // Subtle dark structural edge overlay on urban roof/road lines (never on seawall halo)
           if (!seawallHalo[i] && urbanEdges[i] > 55) {

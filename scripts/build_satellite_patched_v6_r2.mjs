@@ -472,10 +472,14 @@ async function processCity(s3, slug) {
           out[p + 2] = clampByte(rgb[p + 2] * (1 - k) + tB * wSc * k);
         } else if (fA > 0.005) {
           const k = 0.62 * fA;
+          const px = i % w, py = (i - px) / w;
+          const gx = (x * w + px) * (1024 / w);
+          const gy = (y * ht + py) * (1024 / ht);
           const smL = (0.299 * smoothRgb[p] + 0.587 * smoothRgb[p + 1] + 0.114 * smoothRgb[p + 2]) / 255;
           const pxL = (0.299 * rgb[p] + 0.587 * rgb[p + 1] + 0.114 * rgb[p + 2]) / 255;
           const detail = (pxL - smL) * 1.15;
-          const sc = Math.max(0.75, Math.min(1.25, 0.96 + 0.16 * smL + detail));
+          const leafSpeckle = Math.sin(gx * 0.37 + gy * 0.29) * Math.cos(gx * 0.23 - gy * 0.41) * 0.09;
+          const sc = Math.max(0.75, Math.min(1.25, 0.96 + 0.16 * smL + detail + leafSpeckle));
           out[p] = clampByte(rgb[p] * (1 - k) + GENERIC_FOREST_RGB[0] * sc * k);
           out[p + 1] = clampByte(rgb[p + 1] * (1 - k) + GENERIC_FOREST_RGB[1] * sc * k);
           out[p + 2] = clampByte(rgb[p + 2] * (1 - k) + GENERIC_FOREST_RGB[2] * sc * k);

@@ -138,6 +138,34 @@ function computeSobelEdges(rgb, w, h) {
   return edge;
 }
 
+function fillWaterSpeckHoles(waterBin, w, h, excludeMask = null, maxHoleFrac = 0.015) {
+  const n = w * h;
+  const maxHolePx = Math.max(16, Math.round(n * maxHoleFrac));
+  const visited = new Uint8Array(n);
+  const q = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (waterBin[i] || visited[i]) continue;
+    let head = 0, tail = 0;
+    q[tail++] = i;
+    visited[i] = 1;
+    let touchesBorder = false;
+    let touchesExclude = false;
+    while (head < tail) {
+      const cur = q[head++];
+      const x = cur % w, y = (cur - x) / w;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) touchesBorder = true;
+      if (excludeMask && excludeMask[cur]) touchesExclude = true;
+      if (x > 0 && !waterBin[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; q[tail++] = cur - 1; }
+      if (x < w - 1 && !waterBin[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; q[tail++] = cur + 1; }
+      if (y > 0 && !waterBin[cur - w] && !visited[cur - w]) { visited[cur - w] = 1; q[tail++] = cur - w; }
+      if (y < h - 1 && !waterBin[cur + w] && !visited[cur + w]) { visited[cur + w] = 1; q[tail++] = cur + w; }
+    }
+    if (!touchesBorder && !touchesExclude && tail <= maxHolePx) {
+      for (let k = 0; k < tail; k++) waterBin[q[k]] = 1;
+    }
+  }
+}
+
 function sampleBlueRippledWater(gx, gy, shoreAlpha) {
   // Smooth low-frequency depth gradient (no repeating dotted stipples that trigger pool/dock framing)
   const depth = Math.min(1, Math.max(0, (shoreAlpha - 0.45) / 0.55));
@@ -524,6 +552,7 @@ async function processCity(s3, slug) {
           forestPx++;
         }
       }
+      if (waterPx > 0) fillWaterSpeckHoles(waterBin, w, ht, roadBridgeMask);
       forestMaskRecords.push({ z, x, y, data: await sharp(Buffer.from(forestLayerOut), { raw: { width: w, height: ht, channels: 1 } }).png().toBuffer() });
       if (waterPx === 0 && forestPx === 0) return;
 
@@ -561,18 +590,15 @@ async function processCity(s3, slug) {
         const fA = fAlpha ? fAlpha[i] : 0;
         const isRoad = roadBin[i] === 1;
         if (wA > 0.005 && !isRoad) {
-          const k = 0.90 * wA;
+          // Overwrite 100% of water mask with smooth procedural water (zero raw boat/debris speck bleed-through)
+          const k = wA;
           const px = i % w, py = (i - px) / w;
           const gx = (x * w + px) * (1024 / w);
           const gy = (y * ht + py) * (1024 / ht);
           const [tR, tG, tB] = sampleBlueRippledWater(gx, gy, shoreAlpha ? shoreAlpha[i] : 1);
-          const smL = (0.299 * smoothRgb[p] + 0.587 * smoothRgb[p + 1] + 0.114 * smoothRgb[p + 2]) / 255;
-          const pxL = (0.299 * rgb[p] + 0.587 * rgb[p + 1] + 0.114 * rgb[p + 2]) / 255;
-          const relief = Math.max(-0.18, Math.min(0.18, (pxL - smL) * 0.9));
-          const wSc = 1 + relief;
-          out[p] = clampByte(cleanUrbanRgb[p] * (1 - k) + tR * wSc * k);
-          out[p + 1] = clampByte(cleanUrbanRgb[p + 1] * (1 - k) + tG * wSc * k);
-          out[p + 2] = clampByte(cleanUrbanRgb[p + 2] * (1 - k) + tB * wSc * k);
+          out[p] = clampByte(cleanUrbanRgb[p] * (1 - k) + tR * k);
+          out[p + 1] = clampByte(cleanUrbanRgb[p + 1] * (1 - k) + tG * k);
+          out[p + 2] = clampByte(cleanUrbanRgb[p + 2] * (1 - k) + tB * k);
         } else if (fA > 0.005 && !isRoad) {
           const k = 0.72 * fA;
           const smL = (0.299 * smoothRgb[p] + 0.587 * smoothRgb[p + 1] + 0.114 * smoothRgb[p + 2]) / 255;

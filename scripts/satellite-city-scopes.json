@@ -522,21 +522,41 @@
   "name": "Kyoto",
   "lat": 35.01,
   "lng": 135.77,
-  "z14": 195,
-  "cols": 13,
-  "rows": 15,
-  "minLon": 135.615234,
-  "maxLon": 135.900879,
-  "minLat": 34.867905,
-  "maxLat": 35.137879,
+  "z14": 255,
+  "cols": 15,
+  "rows": 17,
+  "minLon": 135.593262,
+  "maxLon": 135.922852,
+  "minLat": 34.849875,
+  "maxLat": 35.155846,
   "bytes": 4150220
  },
  {
   "slug": "pyongyang",
-  "z14": 0
+  "name": "Pyongyang",
+  "lat": 39.0104,
+  "lng": 125.74951,
+  "z14": 1140,
+  "cols": 30,
+  "rows": 38,
+  "minLon": 125.397949,
+  "maxLon": 126.057129,
+  "minLat": 38.68551,
+  "maxLat": 39.334297,
+  "bytes": 7742209
  },
  {
   "slug": "urumqi",
-  "z14": 0
+  "name": "Urumqi",
+  "lat": 43.80274,
+  "lng": 87.58301,
+  "z14": 204,
+  "cols": 12,
+  "rows": 17,
+  "minLon": 87.451172,
+  "maxLon": 87.714844,
+  "minLat": 43.691708,
+  "maxLat": 43.961191,
+  "bytes": 2230243
  }
 ]
